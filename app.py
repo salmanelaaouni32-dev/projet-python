@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -31,14 +32,22 @@ from models.registry import (
     MODEL_CATALOG,
     UnifiedRunResult,
     execute_model,
-    get_implementation_status,
 )
 
 # ---------------------------------------------------------------------------
-# CONFIGURATION GLOBALE & DESIGN SYSTEM MODERNE
+# IDENTITÉ DU PRODUIT (modifiable en un seul endroit)
+# ---------------------------------------------------------------------------
+APP_NAME = "ML Studio"
+APP_TAGLINE = "Plateforme d'analyse de données et de Machine Learning"
+
+# Modèles qui n'acceptent qu'une seule variable explicative
+SINGLE_FEATURE_MODELS = {"polynomial_regression"}
+
+# ---------------------------------------------------------------------------
+# CONFIGURATION GLOBALE & DESIGN
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="IDIA ML Studio — Plateforme Intelligente de Data Science",
+    page_title=f"{APP_NAME} — {APP_TAGLINE}",
     page_icon="🧠",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -116,14 +125,14 @@ def _set_new_dataset(df: pd.DataFrame, name: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# SIDEBAR : STATUT ÉQUIPE & ÉTAT DU PIPELINE
+# SIDEBAR
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 🎓 Master IDIA — FST Tanger")
-    st.caption("Programmation avancée pour la Data Science • 2026/2027")
+    st.markdown(f"### 🧠 {APP_NAME}")
+    st.caption(APP_TAGLINE)
     st.divider()
 
-    st.markdown("#### 📊 État des Données")
+    st.markdown("#### 📊 État des données")
     raw_df: pd.DataFrame | None = st.session_state["raw_df"]
     if raw_df is not None:
         st.success(f"**Source :** {st.session_state['dataset_name']}")
@@ -131,7 +140,7 @@ with st.sidebar:
         c1.metric("Lignes", f"{raw_df.shape[0]:,}")
         c2.metric("Colonnes", raw_df.shape[1])
     else:
-        st.info("Chargez un dataset dans l'onglet **1. Données**.")
+        st.info("Chargez un dataset dans l'onglet **1. Acquisition**.")
 
     prep = st.session_state["prepared_bundle"]
     if prep is not None:
@@ -140,30 +149,21 @@ with st.sidebar:
         st.warning("⚠️ Prétraitement non encore appliqué.")
 
     st.divider()
-    st.markdown("#### 🧩 Intégration de l'Équipe")
-    status_map = get_implementation_status()
-    n_team = sum(1 for v in status_map.values() if v["implemented_in_team_file"])
-    st.progress(n_team / len(status_map), text=f"{n_team}/{len(status_map)} modèles reliés aux fichiers d'équipe")
-
-    with st.expander("Détails des modules (Zakariya, Wissal, Nour, Salmane)"):
-        st.markdown("- **Zakariya (Tâche 1) :** `app.py` & `data/preprocessing.py` ✅")
-        st.markdown("- **Salmane (Tâche 4) :** `unsupervised_nn.py`, `metrics_plots.py`, `exporter.py` ✅")
-        for k, info in status_map.items():
-            icon = "🟢" if info["implemented_in_team_file"] else "🟡"
-            st.caption(f"{icon} **{MODEL_CATALOG[k].display_name}** : {info['source_label']}")
+    st.markdown("#### 🧩 Modèles disponibles")
+    st.caption(f"{len(MODEL_CATALOG)} algorithmes : classification, régression et clustering.")
 
 
 # ---------------------------------------------------------------------------
-# EN-TÊTE HERO
+# EN-TÊTE
 # ---------------------------------------------------------------------------
 st.markdown(
-    """
+    f"""
     <div class="hero-banner">
-        <h1>🧠 IDIA ML Studio — Plateforme Polyvalente d'Analyse & Machine Learning</h1>
-        <p>Acquisition universelle • Diagnostic & Nettoyage automatique • Exploration visuelle • 11 Algorithmes ML & Deep Learning • Évaluation & Export</p>
-        <span class="badge-pill">FST Tanger • Master IDIA</span>
-        <span class="badge-pill">Auto-Healing Data Pipeline</span>
-        <span class="badge-pill">Supervisé & Non Supervisé</span>
+        <h1>🧠 {APP_NAME}</h1>
+        <p>Import de données • Diagnostic et nettoyage • Exploration visuelle • {len(MODEL_CATALOG)} algorithmes de Machine Learning • Évaluation et export</p>
+        <span class="badge-pill">Supervisé et non supervisé</span>
+        <span class="badge-pill">Validation croisée</span>
+        <span class="badge-pill">Export CSV / JOBLIB / PNG</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -177,17 +177,17 @@ tab_data, tab_viz, tab_prep, tab_ml, tab_compare, tab_docs = st.tabs([
     "1️⃣ Acquisition & Diagnostic",
     "2️⃣ Exploration Visuelle",
     "3️⃣ Nettoyage & Préparation",
-    "4️⃣ Entraînement & Évaluation ML",
+    "4️⃣ Entraînement & Évaluation",
     "5️⃣ Comparateur & Export",
-    "6️⃣ Tutoriels & Architecture",
+    "6️⃣ Guide & Algorithmes",
 ])
 
 
 # ===========================================================================
-# ONGLET 1 : ACQUISITION & DIAGNOSTIC QUALITÉ
+# ONGLET 1 : ACQUISITION & DIAGNOSTIC
 # ===========================================================================
 with tab_data:
-    st.subheader("📥 Importer, Créer ou Extraire un Jeu de Données")
+    st.subheader("📥 Importer, créer ou extraire un jeu de données")
     src_mode = st.radio(
         "Choisissez la source de données :",
         [
@@ -282,7 +282,7 @@ with tab_data:
     if st.session_state["raw_df"] is not None:
         df_curr: pd.DataFrame = st.session_state["raw_df"]
         st.divider()
-        st.subheader("🩺 Audit Automatique & Santé des Données")
+        st.subheader("🩺 Audit automatique & santé des données")
         report = audit_dataframe(df_curr)
 
         m1, m2, m3, m4, m5 = st.columns(5)
@@ -296,7 +296,7 @@ with tab_data:
             for w in report.warnings:
                 st.warning(f"⚠️ {w}")
         else:
-            st.success("✅ Aucune anomalie structurelle majeure détectée sur ce jeu de données !")
+            st.success("✅ Aucune anomalie structurelle majeure détectée sur ce jeu de données.")
 
         col_prev, col_meta = st.columns([1.4, 1])
         with col_prev:
@@ -317,10 +317,10 @@ with tab_data:
 
 
 # ===========================================================================
-# ONGLET 2 : EXPLORATION VISUELLE DES DONNÉES
+# ONGLET 2 : EXPLORATION VISUELLE
 # ===========================================================================
 with tab_viz:
-    st.subheader("📊 Représentation Graphique & Analyse Exploratoire")
+    st.subheader("📊 Représentation graphique & analyse exploratoire")
     if st.session_state["raw_df"] is None:
         st.info("Veuillez d'abord charger un jeu de données dans l'onglet **1️⃣ Acquisition & Diagnostic**.")
     else:
@@ -351,23 +351,17 @@ with tab_viz:
             else:
                 col_sel = st.selectbox("Variable numérique :", num_cols)
                 hue_sel = st.selectbox("Colorer par groupe (optionnel) :", ["Aucun"] + cat_cols)
+                use_hue = hue_sel != "Aucun"
                 fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
-                sns.histplot(
-                    data=df_v,
-                    x=col_sel,
-                    hue=None if hue_sel == "Aucun" else hue_sel,
-                    kde=True,
-                    ax=axes[0],
-                    palette="viridis",
-                )
+                hist_kwargs: dict[str, Any] = {}
+                if use_hue:
+                    hist_kwargs = {"hue": hue_sel, "palette": "viridis"}
+                sns.histplot(data=df_v, x=col_sel, kde=True, ax=axes[0], **hist_kwargs)
                 axes[0].set_title(f"Distribution de {col_sel}")
-                sns.boxplot(
-                    data=df_v,
-                    x=None if hue_sel == "Aucun" else hue_sel,
-                    y=col_sel,
-                    ax=axes[1],
-                    palette="Set2",
-                )
+                box_kwargs: dict[str, Any] = {}
+                if use_hue:
+                    box_kwargs = {"x": hue_sel, "hue": hue_sel, "palette": "Set2", "legend": False}
+                sns.boxplot(data=df_v, y=col_sel, ax=axes[1], **box_kwargs)
                 axes[1].set_title(f"Boîte à moustaches — {col_sel}")
                 fig.tight_layout()
                 st.pyplot(fig)
@@ -415,8 +409,9 @@ with tab_viz:
             else:
                 cat_sel = st.selectbox("Variable catégorielle :", cat_cols)
                 top_counts = df_v[cat_sel].fillna("Manquant").value_counts().head(20)
+                labels = top_counts.index.astype(str)
                 fig, ax = plt.subplots(figsize=(8.5, 4.2))
-                sns.barplot(x=top_counts.values, y=top_counts.index.astype(str), palette="Blues_r", ax=ax)
+                sns.barplot(x=top_counts.values, y=labels, hue=labels, palette="Blues_r", legend=False, ax=ax)
                 ax.set_title(f"Répartition des modalités — {cat_sel}")
                 ax.set_xlabel("Effectif")
                 fig.tight_layout()
@@ -437,10 +432,10 @@ with tab_viz:
 
 
 # ===========================================================================
-# ONGLET 3 : NETTOYAGE & PRÉPARATION DES DONNÉES
+# ONGLET 3 : NETTOYAGE & PRÉPARATION
 # ===========================================================================
 with tab_prep:
-    st.subheader("🧹 Pipeline de Nettoyage, Imputation & Normalisation")
+    st.subheader("🧹 Pipeline de nettoyage, imputation et normalisation")
     if st.session_state["raw_df"] is None:
         st.info("Chargez d'abord un jeu de données dans l'onglet **1️⃣ Acquisition & Diagnostic**.")
     else:
@@ -473,7 +468,7 @@ with tab_prep:
                 extract_dt = st.checkbox("Extraire année/mois/jour des dates", value=True)
 
             with c2:
-                st.markdown("**2. Valeurs Manquantes & Outliers**")
+                st.markdown("**2. Valeurs manquantes & Outliers**")
                 num_imp = st.selectbox(
                     "Imputation numérique :",
                     ["median", "mean", "knn", "zero", "drop_rows"],
@@ -564,15 +559,15 @@ with tab_prep:
 
 
 # ===========================================================================
-# ONGLET 4 : ENTRAÎNEMENT & ÉVALUATION DES MODÈLES ML
+# ONGLET 4 : ENTRAÎNEMENT & ÉVALUATION
 # ===========================================================================
 with tab_ml:
-    st.subheader("🤖 Modélisation, Validation & Visualisation des Résultats")
+    st.subheader("🤖 Modélisation, validation et visualisation des résultats")
 
     if st.session_state["raw_df"] is None:
         st.info("Chargez d'abord un jeu de données dans l'onglet **1️⃣ Acquisition & Diagnostic**.")
     else:
-        # Auto-préparation par défaut si l'utilisateur va directement sur l'onglet ML
+        # Préparation automatique par défaut si l'utilisateur va directement sur l'onglet ML
         if st.session_state["prepared_bundle"] is None:
             st.info("💡 Prétraitement automatique par défaut activé (personnalisable dans l'onglet **3️⃣ Nettoyage & Préparation**).")
             default_target = st.session_state["raw_df"].columns[-1]
@@ -585,7 +580,7 @@ with tab_ml:
         X_ready: pd.DataFrame = bundle["X"]
         y_ready: pd.Series | None = bundle["y"]
 
-        # Détection intelligente du type de problème recommandé
+        # Détection du type de problème recommandé
         if y_ready is None:
             recommended_task = "clustering"
         elif bundle["target_classes"] is not None or y_ready.nunique() <= 15:
@@ -600,9 +595,9 @@ with tab_ml:
                 ["classification", "regression", "clustering"],
                 index=["classification", "regression", "clustering"].index(recommended_task),
                 format_func=lambda x: {
-                    "classification": "🎯 Classification Supervisée",
-                    "regression": "📈 Régression Supervisée",
-                    "clustering": "🔮 Clustering Non Supervisé (K-Means)",
+                    "classification": "🎯 Classification supervisée",
+                    "regression": "📈 Régression supervisée",
+                    "clustering": "🔮 Clustering non supervisé (K-Means)",
                 }[x],
             )
 
@@ -615,12 +610,25 @@ with tab_ml:
             )
 
         spec = MODEL_CATALOG[selected_model_key]
-        impl_info = get_implementation_status()[selected_model_key]
+        st.info(f"**{spec.display_name}** — {spec.description}")
 
-        st.info(f"**{spec.display_name}** — {spec.description}  \n*Statut module :* `{impl_info['source_label']}`")
+        # Sélection des variables explicatives utilisées par le modèle
+        all_feats = X_ready.columns.tolist()
+        default_feats = all_feats[:1] if selected_model_key in SINGLE_FEATURE_MODELS else all_feats
+        feats_key = f"feats_{selected_model_key}_{abs(hash(tuple(all_feats)))}"
+        features_used = st.multiselect(
+            "Variables explicatives utilisées par ce modèle :",
+            all_feats,
+            default=default_feats,
+            key=feats_key,
+        )
+        if selected_model_key in SINGLE_FEATURE_MODELS:
+            st.caption("ℹ️ La régression polynomiale utilise exactement **une** variable explicative.")
+        elif selected_model_key == "linear_regression":
+            st.caption("ℹ️ Une variable : régression linéaire simple. Plusieurs variables : régression linéaire multiple.")
 
         # Hyperparamètres dynamiques
-        st.markdown("#### 🎛️ Réglage des Hyperparamètres & Validation")
+        st.markdown("#### 🎛️ Réglage des hyperparamètres & validation")
         hp_values: dict[str, Any] = {}
         hp_cols = st.columns(max(1, len(spec.hyperparams_schema)))
         for idx, (hp_name, hp_cfg) in enumerate(spec.hyperparams_schema.items()):
@@ -658,24 +666,27 @@ with tab_ml:
         cv_k = val_c2.selectbox("Validation croisée (K-Fold)", [0, 3, 5, 10], format_func=lambda k: "Désactivée" if k == 0 else f"{k}-Fold Cross-Validation")
         seed = val_c3.number_input("Graine aléatoire (Random State)", min_value=0, max_value=9999, value=42)
 
-        if st.button(f"⚡ Entraîner et Évaluer ({spec.display_name})", type="primary", use_container_width=True):
-            try:
-                with st.spinner("Entraînement du modèle et génération des graphiques..."):
-                    run_res = execute_model(
-                        model_key=selected_model_key,
-                        X=X_ready,
-                        y=y_ready,
-                        params=hp_values,
-                        test_size=test_ratio,
-                        cv_folds=int(cv_k),
-                        random_state=int(seed),
-                        target_classes=bundle["target_classes"],
-                    )
-                st.session_state["last_result"] = run_res
-                st.session_state["run_history"].append(run_res)
-                st.success(f"Entraînement terminé via `{run_res.source_backend}` !")
-            except Exception as exc:
-                st.error(f"Impossible d'exécuter ce modèle sur la configuration actuelle : {exc}")
+        if st.button(f"⚡ Entraîner et évaluer ({spec.display_name})", type="primary", use_container_width=True):
+            if not features_used:
+                st.warning("Sélectionnez au moins une variable explicative.")
+            else:
+                try:
+                    with st.spinner("Entraînement du modèle et génération des graphiques..."):
+                        run_res = execute_model(
+                            model_key=selected_model_key,
+                            X=X_ready[features_used],
+                            y=y_ready,
+                            params=hp_values,
+                            test_size=test_ratio,
+                            cv_folds=int(cv_k),
+                            random_state=int(seed),
+                            target_classes=bundle["target_classes"],
+                        )
+                    st.session_state["last_result"] = run_res
+                    st.session_state["run_history"].append(run_res)
+                    st.success("Entraînement terminé.")
+                except Exception as exc:
+                    st.error(f"Impossible d'exécuter ce modèle sur la configuration actuelle : {exc}")
 
         # Affichage des résultats du dernier modèle exécuté
         last_res: UnifiedRunResult | None = st.session_state["last_result"]
@@ -695,10 +706,14 @@ with tab_ml:
                 )
 
             if last_res.figures:
-                fig_cols = st.columns(len(last_res.figures))
-                for idx, (fig_name, fig_obj) in enumerate(last_res.figures.items()):
-                    with fig_cols[idx]:
-                        st.pyplot(fig_obj)
+                fig_items = list(last_res.figures.items())
+                # 2 graphiques par ligne pour rester lisible (ex. régression : 3 à 4 figures)
+                for start in range(0, len(fig_items), 2):
+                    row = fig_items[start:start + 2]
+                    fig_cols = st.columns(len(row))
+                    for col, (_fig_name, fig_obj) in zip(fig_cols, row):
+                        with col:
+                            st.pyplot(fig_obj)
 
             for tbl_title, tbl_df in last_res.extra_tables.items():
                 st.markdown(f"**{tbl_title} :**")
@@ -709,14 +724,14 @@ with tab_ml:
 
 
 # ===========================================================================
-# ONGLET 5 : COMPARATEUR MULTI-MODÈLES & EXPORTATION
+# ONGLET 5 : COMPARATEUR & EXPORT
 # ===========================================================================
 with tab_compare:
-    st.subheader("🏆 Comparateur de Performances & Exportation Complète")
+    st.subheader("🏆 Comparateur de performances & exportation")
     history: list[UnifiedRunResult] = st.session_state["run_history"]
 
     if not history:
-        st.info("Entraînez au moins un modèle dans l'onglet **4️⃣ Entraînement & Évaluation ML** pour comparer et exporter.")
+        st.info("Entraînez au moins un modèle dans l'onglet **4️⃣ Entraînement & Évaluation** pour comparer et exporter.")
     else:
         comp_rows = []
         for idx, item in enumerate(history, start=1):
@@ -724,7 +739,6 @@ with tab_compare:
                 "Run #": idx,
                 "Modèle": item.model_name,
                 "Tâche": item.task_type,
-                "Backend": item.source_backend,
                 **{k: round(v, 4) for k, v in item.evaluation.metrics.items()},
             })
         df_comp = pd.DataFrame(comp_rows)
@@ -736,7 +750,7 @@ with tab_compare:
             st.rerun()
 
         st.divider()
-        st.markdown("### 💾 Exporter un Modèle, ses Métriques et ses Graphiques")
+        st.markdown("### 💾 Exporter un modèle, ses métriques et ses graphiques")
         sel_idx = st.selectbox(
             "Sélectionnez l'exécution à exporter :",
             range(len(history)),
@@ -756,10 +770,9 @@ with tab_compare:
                 st.success(f"Tous les fichiers ont été exportés dans : `{run_dir}`")
 
         with c_exp2:
-            # Génération d'une archive ZIP téléchargeable directement depuis le navigateur
+            # Archive ZIP téléchargeable depuis le navigateur (dossier temporaire portable)
             zip_buf = io.BytesIO()
-            tmp_dir = Path("/tmp/idiastudio_export")
-            tmp_dir.mkdir(parents=True, exist_ok=True)
+            tmp_dir = Path(tempfile.mkdtemp(prefix="mlstudio_export_"))
             rep_paths = export_evaluation_report(chosen_run.evaluation, tmp_dir, filename_stem="metrics")
             pred_paths = export_predictions_table(chosen_run.predictions_df, tmp_dir, filename_stem="predictions", export_excel=True)
             mod_path = export_model(chosen_run.pipeline, tmp_dir, filename_stem="model_pipeline")
@@ -779,23 +792,22 @@ with tab_compare:
 
 
 # ===========================================================================
-# ONGLET 6 : DOCUMENTATION & TUTORIELS INTERACTIFS
+# ONGLET 6 : GUIDE & ALGORITHMES
 # ===========================================================================
 with tab_docs:
-    st.subheader("📚 Guide d'Utilisation & Tutoriels des Algorithmes")
+    st.subheader("📚 Guide d'utilisation & fiches des algorithmes")
     st.markdown(
         """
         ### 🧭 Parcours recommandé en 5 étapes
         1. **Acquisition & Diagnostic :** Importez un fichier (`CSV`, `Excel`, `JSON`, `Parquet`), collez un tableau, extrayez depuis une URL ou générez un dataset. L'audit détecte automatiquement les valeurs manquantes, doublons, colonnes constantes et valeurs aberrantes.
-        2. **Exploration Visuelle :** Inspectez les distributions, corrélations et relations entre variables avant toute modélisation.
+        2. **Exploration visuelle :** Inspectez les distributions, corrélations et relations entre variables avant toute modélisation.
         3. **Nettoyage & Préparation :** Choisissez la variable cible `y` (ou laissez *Aucune* pour K-Means), puis appliquez l'imputation, le traitement des outliers, l'encodage et la normalisation.
-        4. **Entraînement & Évaluation :** Sélectionnez un algorithme, ajustez ses hyperparamètres, activez la validation croisée K-Fold et analysez les métriques et graphiques.
+        4. **Entraînement & Évaluation :** Sélectionnez un algorithme et les variables explicatives, ajustez les hyperparamètres, activez la validation croisée K-Fold et analysez les métriques et graphiques.
         5. **Comparateur & Export :** Comparez tous les modèles exécutés et téléchargez le modèle entraîné (`.joblib`), les prédictions (`.csv`/`.xlsx`), les métriques (`.json`) et les graphiques (`.png`).
         """
     )
     st.divider()
-    st.markdown("### 🧠 Fiches Pédagogiques des 11 Algorithmes")
+    st.markdown(f"### 🧠 Fiches des {len(MODEL_CATALOG)} algorithmes")
     for k, spec in MODEL_CATALOG.items():
-        with st.expander(f"{spec.display_name} — Responsable : {spec.owner}"):
+        with st.expander(spec.display_name):
             st.markdown(spec.tutorial)
-            st.caption(f"Module cible : `{spec.module_path}` • Classes reconnues : `{', '.join(spec.class_candidates)}`")
