@@ -374,18 +374,46 @@ def execute_model(
         estimator_obj = team_cls(**valid_kwargs)
         if hasattr(estimator_obj, "run"):
             raw_out = estimator_obj.run(X=X, y=y_arr, test_size=test_size)
+
             if hasattr(raw_out, "evaluation") and hasattr(raw_out, "figures"):
-                pred_df = pd.DataFrame({"y_reel": raw_out.y_test, "y_predit": raw_out.y_pred})
+                pred_df = pd.DataFrame({
+                    "y_reel": raw_out.y_test,
+                    "y_predit": raw_out.y_pred
+                })
+
+                # Validation croisée
+                cv_scores = None
+                if cv_folds >= 2 and len(X) >= cv_folds * 2:
+                    try:
+                        scoring = "accuracy" if spec.task_type == "classification" else "r2"
+
+                        cv_estimator = clone(raw_out.pipeline)
+
+                        scores = cross_val_score(
+                            cv_estimator,
+                            X,
+                            y_arr,
+                            cv=cv_folds,
+                            scoring=scoring
+                        )
+
+                        cv_scores = [round(float(s), 4) for s in scores]
+
+                    except Exception as exc:
+                        print(f"Erreur validation croisée : {exc}")
+
                 return UnifiedRunResult(
                     model_key=model_key,
                     model_name=spec.display_name,
-                    task_type=spec.task_type,  # type: ignore
+                    task_type=spec.task_type,
                     source_backend=source_backend,
                     pipeline=getattr(raw_out, "pipeline", estimator_obj),
                     evaluation=raw_out.evaluation,
                     figures=raw_out.figures,
                     predictions_df=pred_df,
+                    cv_scores=cv_scores,
                 )
+
         estimator = estimator_obj
     else:
         estimator = _build_sklearn_estimator(model_key, p, random_state=random_state)
